@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>لعبة إكس-أو (3 قطع متحركة)</title>
+  <style>
+    :root{ --cell:150px; --gap:10px } /* كبرنا حجم المربعات */
+    html,body{ height:100%; margin:0; font-family: 'Segoe UI', Tahoma, Arial, sans-serif }
+    body{
+      display:flex; align-items:center; justify-content:center; padding:20px;
+      background: linear-gradient(120deg,#000 0%, #fff 100%);
+    }
+    .container{ display:flex; gap:20px; align-items:flex-start; }
+    .board{
+      display:grid; grid-template-columns:repeat(3, var(--cell)); grid-template-rows:repeat(3, var(--cell)); gap:var(--gap);
+      padding:var(--gap); background:rgba(255,255,255,0.06); border-radius:14px; box-shadow:0 12px 30px rgba(0,0,0,0.35);
+    }
+    .cell{ background:linear-gradient(180deg, rgba(255,255,255,0.04), rgba(0,0,0,0.06)); display:flex; align-items:center; justify-content:center; font-size:60px; font-weight:800; cursor:pointer; border-radius:10px; user-select:none }
+    .cell.disabled{ pointer-events:none; opacity:0.85 }
+
+    .panel{ width:320px; background:linear-gradient(180deg, rgba(0,0,0,0.18), rgba(255,255,255,0.02)); border-radius:12px; padding:14px; color:#fff }
+    h2{ margin:4px 0 10px 0 }
+    .turn{ font-weight:800; margin-bottom:8px }
+    .info{ font-size:14px; margin-top:8px }
+
+    .timer{ font-weight:900; font-size:18px; color:#ffeb3b }
+    button{ padding:8px 10px; border-radius:8px; border:0; cursor:pointer; font-weight:700 }
+
+    @media (max-width:840px){ .container{ flex-direction:column; align-items:center } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="board" id="board"></div>
+
+    <div class="panel">
+      <h2>إكس-أو (قطع متحركة)</h2>
+      <div class="turn">دور: <span id="turnName">اللاعب X</span></div>
+      <div style="margin-top:10px">كل لاعب يملك 3 قطع فقط. عند اللعب بالقطعة الرابعة، يتم حذف أقدم قطعة له.</div>
+
+      <div style="margin-top:12px">الوقت المتبقي للحركة: <span class="timer" id="timer">15</span> ثانية</div>
+
+      <div style="display:flex; gap:8px; margin-top:12px">
+        <button id="restart">إعادة تشغيل</button>
+      </div>
+
+      <div id="status" style="margin-top:10px; font-weight:800"></div>
+    </div>
+  </div>
+
+  <script>
+    const boardEl = document.getElementById('board');
+    const turnName = document.getElementById('turnName');
+    const timerEl = document.getElementById('timer');
+    const statusEl = document.getElementById('status');
+
+    const PLAYERS = ['X','O'];
+    const TIME_PER_MOVE = 15;
+    const MAX_PIECES = 3;
+
+    let board = Array(9).fill(null);
+    let currentPlayer = 0;
+    let timerId = null; let timeLeft = TIME_PER_MOVE;
+
+    // قوائم تخزن مواقع قطع كل لاعب
+    let playerMoves = { X: [], O: [] };
+
+    function createBoard(){
+      boardEl.innerHTML='';
+      for(let i=0;i<9;i++){
+        const c = document.createElement('div');
+        c.className='cell'; c.dataset.idx = i;
+        c.addEventListener('click', ()=> onCellClick(i));
+        boardEl.appendChild(c);
+      }
+      render();
+    }
+
+    function render(){
+      for(let i=0;i<9;i++){
+        const cell = boardEl.children[i];
+        cell.textContent = board[i] || '';
+        cell.classList.toggle('disabled', !!board[i]);
+      }
+      turnName.textContent = `اللاعب ${PLAYERS[currentPlayer]}`;
+    }
+
+    function startTimer(){
+      clearInterval(timerId); timeLeft = TIME_PER_MOVE; timerEl.textContent = timeLeft;
+      timerId = setInterval(()=>{
+        timeLeft--; timerEl.textContent = timeLeft;
+        if(timeLeft<=0){
+          clearInterval(timerId);
+          statusEl.textContent = `انتهى الوقت للاعب ${PLAYERS[currentPlayer]} — سيتم تنفيذ حركة عشوائية.`;
+          makeRandomMoveForCurrent();
+        }
+      },1000);
+    }
+
+    function onCellClick(idx){
+      if(board[idx]) return;
+      const playerSym = PLAYERS[currentPlayer];
+
+      // إذا عند اللاعب 3 قطع بالفعل، احذف أقدم واحدة
+      if(playerMoves[playerSym].length >= MAX_PIECES){
+        const oldest = playerMoves[playerSym].shift();
+        board[oldest] = null;
+      }
+
+      // ضع القطعة الجديدة
+      board[idx] = playerSym;
+      playerMoves[playerSym].push(idx);
+
+      render();
+      const winner = checkWinner(board);
+      if(winner){ finish(winner); return; }
+
+      currentPlayer = 1-currentPlayer; statusEl.textContent = '';
+      startTimer();
+    }
+
+    function makeRandomMoveForCurrent(){
+      const free = board.map((v,i)=> v? -1:i).filter(i=>i>=0);
+      if(free.length===0){ return; }
+      const idx = free[Math.floor(Math.random()*free.length)];
+      onCellClick(idx);
+    }
+
+    const wins = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+    function checkWinner(bd){
+      for(const [a,b,c] of wins){
+        if(bd[a] && bd[a]===bd[b] && bd[a]===bd[c]) return bd[a];
+      }
+      return null;
+    }
+
+    function finish(winner){
+      clearInterval(timerId);
+      statusEl.textContent = `انتهت المباراة — الفائز: ${winner}`;
+      for(const c of boardEl.children) c.classList.add('disabled');
+    }
+
+    document.getElementById('restart').addEventListener('click', ()=>{
+      reset();
+    });
+
+    function reset(){
+      board = Array(9).fill(null); currentPlayer = 0;
+      playerMoves = { X:[], O:[] };
+      statusEl.textContent = '';
+      for(const c of boardEl.children) c && c.classList.remove('disabled');
+      render(); startTimer();
+    }
+
+    createBoard(); render(); startTimer();
+  </script>
+</body>
+</html>

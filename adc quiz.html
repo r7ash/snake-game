@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>كويز شخصيات League of Legends</title>
+  <style>
+    :root{ --bg1:#000; --bg2:#fff; --card-w:720px; }
+    body{ margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background: linear-gradient(135deg,var(--bg1),var(--bg2)); font-family: 'Segoe UI', Tahoma, Arial, sans-serif; color:#fff; }
+    .card{ width:var(--card-w); max-width:95vw; background: rgba(0,0,0,0.45); border-radius:14px; padding:18px; box-shadow:0 12px 40px rgba(0,0,0,0.6); }
+    .top{ display:flex; gap:14px; align-items:center; justify-content:space-between; }
+    .score{ font-weight:800; font-size:18px }
+    .img-wrap{ width:100%; height:420px; background:#111; border-radius:10px; display:flex; align-items:center; justify-content:center; overflow:hidden; margin-top:14px;}
+    .img-wrap img{ width:100%; height:100%; object-fit:cover; display:block; }
+    .question{ margin-top:12px; font-size:20px; font-weight:800; text-align:center; }
+    .choices{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:14px; }
+    .choice{ background: rgba(255,255,255,0.06); border-radius:10px; padding:12px; cursor:pointer; text-align:center; font-weight:800; transition:transform .12s ease, background .12s; user-select:none; }
+    .choice:hover{ transform:translateY(-6px); background: rgba(255,255,255,0.12); }
+    .choice.correct{ background: linear-gradient(90deg,#3cd371,#2ecc71); color:#07120a; }
+    .choice.wrong{ background: linear-gradient(90deg,#ff6b6b,#ff4757); color:#fff; }
+    .controls{ display:flex; gap:8px; justify-content:center; margin-top:14px; }
+    button{ padding:8px 12px; border-radius:10px; border:0; cursor:pointer; font-weight:800 }
+    .small{ font-size:13px; opacity:0.95 }
+    .footer{ margin-top:12px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+    .timerEl{ margin-top:10px; font-weight:800; font-size:18px; color:#ffeb3b; text-align:center; }
+  </style>
+</head>
+<body>
+  <div class="card" id="card">
+    <div class="top">
+      <div class="title"><strong>كويز شخصيات League of Legends</strong></div>
+      <div class="score">نقاط: <span id="score">0</span></div>
+    </div>
+
+    <div class="img-wrap" id="imgWrap">
+      <img id="champImage" src="https://i.pinimg.com/736x/71/e0/c0/71e0c0dfeb9a6d70704f6c747690b13e.jpg" alt="champ" />
+    </div>
+
+    <div class="question" id="question">من هذه الشخصية؟</div>
+    <div class="timerEl" id="timerEl">الوقت المتبقي: 10 ث</div>
+    <div class="choices" id="choices"></div>
+
+    <div class="controls">
+      <button id="nextBtn">التالي</button>
+      <button id="revealBtn">كشف الإجابة</button>
+      <button id="restartBtn">إعادة الكويز</button>
+    </div>
+
+    <div class="footer small">
+      <div id="progress">سؤال <span id="qnum">0</span> / <span id="total">0</span></div>
+    </div>
+  </div>
+
+  <script>
+    const QUESTIONS = [
+      { img: "https://i.pinimg.com/736x/71/e0/c0/71e0c0dfeb9a6d70704f6c747690b13e.jpg", answer: "Varus", options: ["Varus","Vayne","Yunara","Tristana"] },
+      { img: "https://i.pinimg.com/736x/c7/fd/3c/c7fd3c232d4b8dbd4139d5fb3bd2073f.jpg", answer: "Jinx", options: ["Jinx","Vayne","Kai'Sa","Caitlyn"] },
+      { img: "https://i.pinimg.com/1200x/e6/27/24/e6272438df5e22f9aa19e61eb7bd7d61.jpg", answer: "Caitlyn", options: ["Caitlyn","Jinx","Vayne","Kai'Sa"] },
+      { img: "https://i.pinimg.com/1200x/1d/60/87/1d6087d64d393325c08046215540d40a.jpg", answer: "Twitch", options: ["Twitch","Jinx","Vayne","Kai'Sa"] },
+      { img: "https://i.pinimg.com/736x/c8/79/5f/c8795f5eb402769eaa4f37d2447ffe23.jpg", answer: "Yunara", options: ["Yunara","Jinx","Kai'Sa","Twitch"] },
+      { img: "https://i.pinimg.com/736x/fa/22/7d/fa227dd6fe54d9899cb0c007b4255adb.jpg", answer: "Kai'Sa", options: ["Kai'Sa","Jinx","Vayne","Caitlyn"] }
+    ];
+
+    let idx = 0, score = 0, total = QUESTIONS.length, timer, timeLeft=10;
+    const imgEl = document.getElementById('champImage');
+    const qEl = document.getElementById('question');
+    const choicesEl = document.getElementById('choices');
+    const scoreEl = document.getElementById('score');
+    const qnumEl = document.getElementById('qnum');
+    const totalEl = document.getElementById('total');
+    const timerEl = document.getElementById('timerEl');
+    const nextBtn = document.getElementById('nextBtn');
+    const revealBtn = document.getElementById('revealBtn');
+    const restartBtn = document.getElementById('restartBtn');
+
+    totalEl.textContent = total;
+
+    function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]] } return a; }
+
+    function loadQuestion(i){
+      const q = QUESTIONS[i];
+      qnumEl.textContent = i+1;
+      imgEl.src = q.img;
+      const opts = shuffle(q.options.slice());
+      choicesEl.innerHTML='';
+      opts.forEach(opt=>{
+        const d = document.createElement('div');
+        d.className='choice';
+        d.textContent=opt;
+        d.onclick = ()=> choose(opt,d,q.answer);
+        choicesEl.appendChild(d);
+      });
+      qEl.textContent='من هذه الشخصية؟';
+      nextBtn.disabled=true;
+      revealBtn.disabled=false;
+      timeLeft=10;
+      updateTimer();
+      clearInterval(timer);
+      timer=setInterval(updateTimer,1000);
+    }
+
+    function updateTimer(){
+      timerEl.textContent = `الوقت المتبقي: ${timeLeft} ث`;
+      if(timeLeft<=0){ clearInterval(timer); reveal(); } else timeLeft--;
+    }
+
+    function choose(selected, domEl, correct){
+      if(nextBtn.disabled===false) return;
+      clearInterval(timer);
+      if(selected===correct){ domEl.classList.add('correct'); score++; scoreEl.textContent=score; }
+      else{
+        domEl.classList.add('wrong');
+        Array.from(choicesEl.children).forEach(ch=>{ if(ch.textContent===correct) ch.classList.add('correct'); });
+      }
+      nextBtn.disabled=false;
+      revealBtn.disabled=true;
+    }
+
+    function reveal(){
+      const correct=QUESTIONS[idx].answer;
+      Array.from(choicesEl.children).forEach(ch=>{ if(ch.textContent===correct) ch.classList.add('correct'); else ch.classList.add('wrong'); });
+      nextBtn.disabled=false;
+      revealBtn.disabled=true;
+    }
+
+    nextBtn.addEventListener('click',()=>{ idx++; if(idx>=total){ showResults(); return;} loadQuestion(idx); });
+    revealBtn.addEventListener('click',()=>{ clearInterval(timer); reveal(); });
+    restartBtn.addEventListener('click',()=>{ idx=0; score=0; scoreEl.textContent=0; loadQuestion(0); });
+
+    function showResults(){
+      clearInterval(timer);
+      choicesEl.innerHTML=''; imgEl.src='';
+      qEl.textContent=`انتهى الكويز — نتيجتك ${score} / ${total}`;
+      nextBtn.disabled=true; revealBtn.disabled=true;
+    }
+
+    loadQuestion(0);
+  </script>
+</body>
+</html>
